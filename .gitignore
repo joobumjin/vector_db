@@ -5,3 +5,6 @@
 *.pyc
 **/__pycache__/
 siftsmall.tar.gz
+
+.DS_Store
+.bash_history
