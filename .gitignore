@@ -1,0 +1,7 @@
+*.gz
+*.json
+/.cache
+/siftsmall
+*.pyc
+**/__pycache__/
+siftsmall.tar.gz
