@@ -237,23 +237,6 @@ class IndexPQ(Index):
         self.m = m
         self.codes = None
 
-    def _split_vector(self, vec):
-        """
-        Split vector to m sub-vectors
-
-        Parameters
-        ----------
-        vec : np.ndarray
-            (dim, ) vector to split
-        
-        Returns
-        ----------
-        sub-vector : list[np.ndarray]
-            m entries of (dim/m, ) split vectors
-        """
-        subvec = np.split(vec, self.m, axis=-1)
-        return subvec
-
     def _train(self, base, nbits):
         """
         Train index. Including generating encoded vectors
@@ -272,8 +255,8 @@ class IndexPQ(Index):
         base_split = np.split(base, self.m, axis=1)
         #build up clusters for each partition
         self.kmeans = [MiniBatchKMeans(n_clusters=2**nbits).partial_fit(subvectors) for subvectors in base_split] #m
-        self.centroids = [kmean.cluster_centers_ for kmean in self.kmeans] #m of (num_clusters, dim/m)
-        self.codes = [kmean.labels_ for kmean in self.kmeans] #m of (n, ); quantized representations of base
+        self.centroids = [kmean.cluster_centers_ for kmean in self.kmeans] #(m, num_clusters, dim/m)
+        self.codes = [kmean.labels_ for kmean in self.kmeans] #(m, n); quantized representations of base
 
     def _search(self, query, k=1):
         """
@@ -295,13 +278,11 @@ class IndexPQ(Index):
         """
         #rather than computing distances to every vector in base
         #   just quantize the per partition distance to the distance to the relevant base_partition centroid
-        query_split = np.split(query, self.m, axis=-1)
-        query_centroid_dists = [np.sum(np.square(centroid - query_part), axis=1) for (centroid, query_part) in zip(self.centroids, query_split)] #m of (num_clusters, )
+        query = query.reshape(self.m, -1) #(m, d)
+        query_centroid_dists = np.sum(np.square(self.centroids - query[:, None, :]), axis=-1) # (m, num_clusters)
 
-        #for every (query_partition, base_partitions) pair 
-        #   get the precomputed dist from each base_part to query_part
-        #   code is a np array of (n, )
-        base_dists = [query_dist[code] for (code, query_dist) in zip(self.codes, query_centroid_dists)] #m of (n, )
+        #get the dist for every quantized partition in every base vector
+        base_dists = query_centroid_dists[((np.ones_like(self.codes) * np.arange(self.m)[:, None]), np.stack(self.codes))] #(m, n)
         base_dists = np.sum(base_dists, axis=0) #(n, )
 
         unsorted_i = np.argpartition(base_dists, k)[:k]
@@ -325,4 +306,3 @@ class IndexPQ(Index):
         self.kmeans = [kmean.partial_fit(subvectors) for kmean, subvectors in zip(self.kmeans, new_vecs_split)] #m
         self.centroids = [kmean.cluster_centers_ for kmean in self.kmeans] #m of (num_clusters, dim/d)
         self.codes = [np.hstack((codes, kmean.labels_)) for codes, kmean in zip(self.codes, self.kmeans)]#m of (n, )
-
