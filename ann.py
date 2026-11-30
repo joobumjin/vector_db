@@ -2,7 +2,7 @@ import argparse
 import faiss
 import numpy as np
 
-from ann_index import IndexFlat, IndexIVF, IndexPQ, save_index, load_index
+from ann_index import IndexFlat, IndexIVF, IndexPQ, IndexIVFPQ, save_index, load_index
 from utils import FileHelper as FileHelper
 from utils import Evaluation as Evaluation
 from utils import PlotHelper as PlotHelper
@@ -19,7 +19,8 @@ memory_bound = 500000
 score_map = {
     "flat": 100,
     "ivf": 95,
-    "pq": 75
+    "pq": 75,
+    "ivfpq": 95
 }
 
 def parse_arguments():
@@ -38,7 +39,7 @@ def parse_arguments():
     train_parser.add_argument("--index", required=True, choices=["flat", "ivf", "pq"], help="Index to train")
 
     check_parser = subparsers.add_parser("check", help="Check correctness of the index")
-    check_parser.add_argument("--index", required=True, choices=["flat", "ivf", "pq", "insert"], help="Index to check")
+    check_parser.add_argument("--index", required=True, choices=["flat", "ivf", "pq", "ivfpq", "insert"], help="Index to check")
 
     metric_parser = subparsers.add_parser("metric", help="Output specific metric of the index")
     metric_parser.add_argument("--index", required=True, choices=["flat", "ivf", "pq"], help="Index type")
@@ -153,6 +154,24 @@ def check_index(index_name, base, querys, insert = False):
             return 0
 
         refered_index = faiss.IndexPQ(base.shape[1], 8, 8)
+        refered_index.train(base)
+        refered_index.add(base)
+        if insert:
+            index.insert(insert_vecs)
+
+    elif index_name == "ivfpq":
+        index = load_index("saved/pq_index.joblib")
+        if index == None:
+            index = IndexIVFPQ(m=m)
+            index.train(base, nbits=nbits, nclusters=ncluster)
+        
+        # check memory usage
+        memory = Evaluation(base, querys).get_memory(index)
+        # if memory > memory_bound:
+        #     print(f"Memory usage of {index_name} index is too high: {memory}.")
+        #     return 0
+
+        refered_index = faiss.IndexIVFPQ(faiss.IndexFlatL2(base.shape[1]), base.shape[1], ncluster, 8, 8)
         refered_index.train(base)
         refered_index.add(base)
         if insert:
