@@ -33,3 +33,13 @@ ann.py metric --index {flat,ivf,pq} --metric {accuracy,memory,speed}\n
 ann.py plot --index {flat,ivf,pq,insert} --metric {accuracy,memory,speed}
 ann.py faiss
 ```
+
+## Codebase
+
+### `ann.py`
+
+This is the main runner for all the code, with things like training, evaluation, and plotting. See above for commands to run.
+
+### `ann_index/`
+
+This package contains the various implementations of indexes I made for this project.
